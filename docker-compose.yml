@@ -1,0 +1,75 @@
+version: '3.9'
+
+services:
+  # ─── PostgreSQL ────────────────────────────────────────────────
+  db:
+    image: postgres:16-alpine
+    container_name: ai-tracker-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-tracker}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-trackerpass}
+      POSTGRES_DB: ${POSTGRES_DB:-ai_tracker}
+    volumes:
+      - db_data:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-tracker} -d ${POSTGRES_DB:-ai_tracker}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # ─── Python Classifier ─────────────────────────────────────────
+  classifier:
+    build:
+      context: ./classifier
+      dockerfile: Dockerfile
+    container_name: ai-tracker-classifier
+    restart: unless-stopped
+    ports:
+      - "8001:8001"
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8001/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    environment:
+      - PYTHONUNBUFFERED=1
+
+  # ─── Rust Scraper ──────────────────────────────────────────────
+  scraper:
+    build:
+      context: .
+      dockerfile: scraper/Dockerfile
+    container_name: ai-tracker-scraper
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+      classifier:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_USER:-tracker}:${POSTGRES_PASSWORD:-trackerpass}@db:5432/${POSTGRES_DB:-ai_tracker}
+      CLASSIFIER_URL: http://classifier:8001
+      RUST_LOG: scraper=info,sqlx=warn
+      RUN_ONCE: ${SCRAPER_RUN_ONCE:-false}
+
+  # ─── Next.js Dashboard ─────────────────────────────────────────
+  web:
+    build:
+      context: ./web
+      dockerfile: Dockerfile
+    container_name: ai-tracker-web
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "3000:3000"
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_USER:-tracker}:${POSTGRES_PASSWORD:-trackerpass}@db:5432/${POSTGRES_DB:-ai_tracker}
+      NODE_ENV: production
+
+volumes:
+  db_data:

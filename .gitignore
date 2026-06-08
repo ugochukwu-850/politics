@@ -1,1 +1,24 @@
-node_modules
+# Node
+node_modules/
+web/node_modules/
+web/.next/
+web/.env.local
+
+# Rust
+scraper/target/
+
+# Python
+classifier/__pycache__/
+classifier/*.pyc
+classifier/.venv/
+
+# Environment
+.env
+*.env.local
+
+# Docker
+.dockerignore
+
+# OS
+.DS_Store
+Thumbs.db
